@@ -22,3 +22,4 @@ if ($conexion->connect_error) {
     echo json_encode(["error" => "Error de conexión a MySQL"]);
     exit;
 }
+?>
