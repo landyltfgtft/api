@@ -1,4 +1,5 @@
-const API_URL = "https://weeeeb.atwebpages.com/api";
+const FIREBASE_DB_URL = "https://prue-af420-default-rtdb.firebaseio.com";
+const COLECCION_URL = `${FIREBASE_DB_URL}/productos.json`;
 
 const formCrud = document.getElementById("formCrud");
 const idRegistro = document.getElementById("idRegistro");
@@ -15,14 +16,15 @@ function renderizarTabla(registros) {
   cuerpoTabla.innerHTML = "";
 
   registros.forEach((fila) => {
+    const idSeguro = String(fila.id).replace(/'/g, "\\'");
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td>${fila.id}</td>
       <td>${fila.nombre}</td>
       <td>$${Number(fila.precio).toFixed(2)}</td>
       <td class="text-end">
-        <button class="btn btn-sm btn-primary me-1" onclick="cargarParaEditar(${fila.id})">Editar</button>
-        <button class="btn btn-sm btn-danger" onclick="borrarRegistro(${fila.id})">Eliminar</button>
+        <button class="btn btn-sm btn-primary me-1" onclick="cargarParaEditar('${idSeguro}')">Editar</button>
+        <button class="btn btn-sm btn-danger" onclick="borrarRegistro('${idSeguro}')">Eliminar</button>
       </td>
     `;
     cuerpoTabla.appendChild(tr);
@@ -30,12 +32,12 @@ function renderizarTabla(registros) {
 }
 
 function aplicarFiltros() {
-  const criterioPrecio = filtroPrecio.value;
-  const texto = buscarNombre.value.trim().toLowerCase();
+  const criterioPrecio = filtroPrecio ? filtroPrecio.value : "todos";
+  const texto = buscarNombre ? buscarNombre.value.trim().toLowerCase() : "";
 
   const filtrados = todosLosProductos.filter((item) => {
     const precioNum = Number(item.precio);
-    const coincideNombre = item.nombre.toLowerCase().includes(texto);
+    const coincideNombre = String(item.nombre || "").toLowerCase().includes(texto);
 
     if (criterioPrecio === "baratos") return coincideNombre && precioNum <= 20;
     if (criterioPrecio === "caros") return coincideNombre && precioNum > 20;
@@ -47,10 +49,18 @@ function aplicarFiltros() {
 
 async function listarRegistros() {
   try {
-    const respuesta = await fetch(`${API_URL}/seleccionarTodos.php`);
-    if (!respuesta.ok) throw new Error("No se pudo consultar la API");
+    const respuesta = await fetch(COLECCION_URL);
+    if (!respuesta.ok) throw new Error("No se pudo consultar Firebase");
 
-    todosLosProductos = await respuesta.json();
+    const data = await respuesta.json();
+    todosLosProductos = data
+      ? Object.entries(data).map(([id, item]) => ({
+          id,
+          nombre: item.nombre,
+          precio: item.precio
+        }))
+      : [];
+
     aplicarFiltros();
   } catch (error) {
     Swal.fire("Error", error.message, "error");
@@ -66,23 +76,25 @@ formCrud.addEventListener("submit", async (evento) => {
     precio: parseFloat(precioInput.value)
   };
 
-  let url = `${API_URL}/agregar.php`;
-  if (id) {
-    datos.id = parseInt(id, 10);
-    url = `${API_URL}/actualizar.php`;
-  }
-
   try {
+    const url = id
+      ? `${FIREBASE_DB_URL}/productos/${encodeURIComponent(id)}.json`
+      : COLECCION_URL;
+    const metodo = id ? "PATCH" : "POST";
+
     const respuesta = await fetch(url, {
-      method: "POST",
+      method: metodo,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(datos)
     });
 
-    const resultado = await respuesta.json();
-    if (!respuesta.ok) throw new Error(resultado.error || "Error al guardar");
+    if (!respuesta.ok) throw new Error("Error al guardar en Firebase");
 
-    Swal.fire("Listo", resultado.mensaje, "success");
+    Swal.fire(
+      "Listo",
+      id ? "Producto actualizado en Firebase" : "Producto agregado a Firebase",
+      "success"
+    );
     limpiarFormulario();
     listarRegistros();
   } catch (error) {
@@ -92,11 +104,11 @@ formCrud.addEventListener("submit", async (evento) => {
 
 async function cargarParaEditar(id) {
   try {
-    const respuesta = await fetch(`${API_URL}/seleccionar.php?id=${id}`);
+    const respuesta = await fetch(`${FIREBASE_DB_URL}/productos/${encodeURIComponent(id)}.json`);
     const registro = await respuesta.json();
-    if (!respuesta.ok) throw new Error(registro.error || "No se encontró el registro");
+    if (!respuesta.ok || !registro) throw new Error("No se encontró el registro en Firebase");
 
-    idRegistro.value = registro.id;
+    idRegistro.value = id;
     nombreInput.value = registro.nombre;
     precioInput.value = registro.precio;
     btnCancelar.classList.remove("d-none");
@@ -117,11 +129,12 @@ async function borrarRegistro(id) {
   if (!alerta.isConfirmed) return;
 
   try {
-    const respuesta = await fetch(`${API_URL}/eliminar.php?id=${id}`);
-    const resultado = await respuesta.json();
-    if (!respuesta.ok) throw new Error(resultado.error || "No se pudo eliminar");
+    const respuesta = await fetch(`${FIREBASE_DB_URL}/productos/${encodeURIComponent(id)}.json`, {
+      method: "DELETE"
+    });
+    if (!respuesta.ok) throw new Error("No se pudo eliminar en Firebase");
 
-    Swal.fire("Eliminado", resultado.mensaje, "success");
+    Swal.fire("Eliminado", "Producto eliminado de Firebase", "success");
     listarRegistros();
   } catch (error) {
     Swal.fire("Error", error.message, "error");
@@ -134,8 +147,8 @@ function limpiarFormulario() {
   btnCancelar.classList.add("d-none");
 }
 
-filtroPrecio.addEventListener("change", aplicarFiltros);
-buscarNombre.addEventListener("input", aplicarFiltros);
+if (filtroPrecio) filtroPrecio.addEventListener("change", aplicarFiltros);
+if (buscarNombre) buscarNombre.addEventListener("input", aplicarFiltros);
 btnCancelar.addEventListener("click", limpiarFormulario);
 
 listarRegistros();
