@@ -1,4 +1,4 @@
-const API_URL = "http://weeeeb.atwebpages.com/api";
+const API_URL = "https://weeeeb.atwebpages.com/api";
 
 const formCrud = document.getElementById("formCrud");
 const idRegistro = document.getElementById("idRegistro");
@@ -6,28 +6,52 @@ const nombreInput = document.getElementById("nombre");
 const precioInput = document.getElementById("precio");
 const btnCancelar = document.getElementById("btnCancelar");
 const cuerpoTabla = document.getElementById("cuerpoTabla");
+const filtroPrecio = document.getElementById("filtroPrecio");
+const buscarNombre = document.getElementById("buscarNombre");
+
+let todosLosProductos = [];
+
+function renderizarTabla(registros) {
+  cuerpoTabla.innerHTML = "";
+
+  registros.forEach((fila) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${fila.id}</td>
+      <td>${fila.nombre}</td>
+      <td>$${Number(fila.precio).toFixed(2)}</td>
+      <td class="text-end">
+        <button class="btn btn-sm btn-primary me-1" onclick="cargarParaEditar(${fila.id})">Editar</button>
+        <button class="btn btn-sm btn-danger" onclick="borrarRegistro(${fila.id})">Eliminar</button>
+      </td>
+    `;
+    cuerpoTabla.appendChild(tr);
+  });
+}
+
+function aplicarFiltros() {
+  const criterioPrecio = filtroPrecio.value;
+  const texto = buscarNombre.value.trim().toLowerCase();
+
+  const filtrados = todosLosProductos.filter((item) => {
+    const precioNum = Number(item.precio);
+    const coincideNombre = item.nombre.toLowerCase().includes(texto);
+
+    if (criterioPrecio === "baratos") return coincideNombre && precioNum <= 20;
+    if (criterioPrecio === "caros") return coincideNombre && precioNum > 20;
+    return coincideNombre;
+  });
+
+  renderizarTabla(filtrados);
+}
 
 async function listarRegistros() {
   try {
     const respuesta = await fetch(`${API_URL}/seleccionarTodos.php`);
     if (!respuesta.ok) throw new Error("No se pudo consultar la API");
 
-    const registros = await respuesta.json();
-    cuerpoTabla.innerHTML = "";
-
-    registros.forEach((fila) => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td>${fila.id}</td>
-        <td>${fila.nombre}</td>
-        <td>$${Number(fila.precio).toFixed(2)}</td>
-        <td class="text-end">
-          <button class="btn btn-sm btn-primary me-1" onclick="cargarParaEditar(${fila.id})">Editar</button>
-          <button class="btn btn-sm btn-danger" onclick="borrarRegistro(${fila.id})">Eliminar</button>
-        </td>
-      `;
-      cuerpoTabla.appendChild(tr);
-    });
+    todosLosProductos = await respuesta.json();
+    aplicarFiltros();
   } catch (error) {
     Swal.fire("Error", error.message, "error");
   }
@@ -104,65 +128,14 @@ async function borrarRegistro(id) {
   }
 }
 
-let todosLosProductos = [];
-const filtroPrecio = document.getElementById("filtroPrecio");
-const buscarNombre = document.getElementById("buscarNombre");
-
-function renderizarTabla(registros) {
-  cuerpoTabla.innerHTML = "";
-
-  registros.forEach((fila) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${fila.id}</td>
-      <td>${fila.nombre}</td>
-      <td>$${Number(fila.precio).toFixed(2)}</td>
-      <td class="text-end">
-        <button class="btn btn-sm btn-primary me-1" onclick="cargarParaEditar(${fila.id})">Editar</button>
-        <button class="btn btn-sm btn-danger" onclick="borrarRegistro(${fila.id})">Eliminar</button>
-      </td>
-    `;
-    cuerpoTabla.appendChild(tr);
-  });
-}
-
-function aplicarFiltros() {
-  const criterioPrecio = filtroPrecio.value;
-  const texto = buscarNombre.value.trim().toLowerCase();
-
-  const filtrados = todosLosProductos.filter((item) => {
-    const precioNum = Number(item.precio);
-    const coincideNombre = item.nombre.toLowerCase().includes(texto);
-
-    if (criterioPrecio === "baratos") return coincideNombre && precioNum <= 20;
-    if (criterioPrecio === "caros") return coincideNombre && precioNum > 20;
-    return coincideNombre;
-  });
-
-  renderizarTabla(filtrados);
-}
-
-async function listarRegistros() {
-  try {
-    const respuesta = await fetch(`${API_URL}/seleccionarTodos.php`);
-    if (!respuesta.ok) throw new Error("No se pudo consultar la API");
-
-    todosLosProductos = await respuesta.json();
-    aplicarFiltros();
-  } catch (error) {
-    Swal.fire("Error", error.message, "error");
-  }
-}
-
-filtroPrecio.addEventListener("change", aplicarFiltros);
-buscarNombre.addEventListener("input", aplicarFiltros);
-
 function limpiarFormulario() {
   formCrud.reset();
   idRegistro.value = "";
   btnCancelar.classList.add("d-none");
 }
 
+filtroPrecio.addEventListener("change", aplicarFiltros);
+buscarNombre.addEventListener("input", aplicarFiltros);
 btnCancelar.addEventListener("click", limpiarFormulario);
 
 listarRegistros();
